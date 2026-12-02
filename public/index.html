@@ -1,0 +1,66 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>رفع وتحميل الفيديوهات</title>
+<style>
+body{font-family:system-ui,Segoe UI,Tahoma,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;background:#0f1115;color:#e8e8ea}
+h1{font-size:22px}h2{font-size:17px;margin-top:28px}
+input,button{font-size:16px;padding:10px 14px;border-radius:8px;border:1px solid #333;background:#1b1e26;color:#fff}
+button{background:#3b6cff;border:0;cursor:pointer}button:disabled{opacity:.5}
+.card{background:#171a21;border-radius:12px;padding:14px;margin:10px 0}
+.bar{height:10px;background:#2a2e38;border-radius:6px;overflow:hidden;margin-top:8px}.bar>div{height:100%;width:0;background:#3b6cff}
+a{color:#7fa4ff}.muted{color:#9aa0ad;font-size:14px}.row{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.err{color:#ff7b7b}
+</style></head><body>
+<h1>رفع وتحميل الفيديوهات</h1>
+<div id="login" class="card" style="display:none">
+  <p>اكتب الباسورد</p>
+  <input id="pw" type="password" autocomplete="current-password"> <button id="loginBtn">دخول</button>
+  <p id="loginErr" class="err"></p>
+</div>
+<div id="app" style="display:none">
+  <h2>رفع ملف جديد</h2>
+  <div class="card">
+    <input id="file" type="file" accept="video/*,.mkv,.mp4,.mov,.zip">
+    <button id="upBtn">ابدأ الرفع</button>
+    <div class="bar"><div id="prog"></div></div>
+    <p id="status" class="muted">اختار الملف وبعدين اضغط ابدأ. سيب الصفحة مفتوحة لحد ما يخلص. لو النت قطع هيكمل تلقائيا.</p>
+  </div>
+  <h2>الملفات</h2>
+  <div id="files" class="muted">...</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n>1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB';
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});
+  if(r.status===401&&p!=='/api/login'){showLogin();throw new Error('login')}
+  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+function showLogin(){$('login').style.display='';$('app').style.display='none'}
+async function loadFiles(){
+  try{const {files}=await api('/api/files');$('login').style.display='none';$('app').style.display='';
+    $('files').innerHTML=files.length?files.map(f=>`<div class="card"><div class="row"><b>${f.folder==='finals'?'نهائي':'خام'}: ${f.name.replace(/</g,'&lt;')}</b><span class="muted">${fmt(f.size)}</span></div><a href="${f.url}">تحميل</a></div>`).join(''):'مفيش ملفات لسه';
+  }catch(e){if(e.message!=='login')$('files').textContent=e.message}}
+$('loginBtn').onclick=async()=>{try{await api('/api/login',{password:$('pw').value});$('loginErr').textContent='';loadFiles()}catch(e){$('loginErr').textContent='الباسورد غلط'}};
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+const PART=64*1024*1024;
+function putPart(url,blob,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);
+  x.upload.onprogress=e=>onp(e.loaded);x.onload=()=>x.status<300?res():rej(new Error('part '+x.status));x.onerror=()=>rej(new Error('network'));x.send(blob)})}
+$('upBtn').onclick=async()=>{
+  const f=$('file').files[0];if(!f)return;$('upBtn').disabled=true;
+  let key,uploadId;
+  try{
+    ({key,uploadId}=await api('/api/mpu/create',{name:f.name,type:f.type}));
+    const n=Math.ceil(f.size/PART);let done=0;
+    for(let i=1;i<=n;i++){
+      const blob=f.slice((i-1)*PART,Math.min(i*PART,f.size));
+      for(let t=0;;t++){
+        try{const {url}=await api('/api/mpu/sign',{key,uploadId,partNumber:i});
+          await putPart(url,blob,l=>{const p=(done+l)/f.size*100;$('prog').style.width=p+'%';$('status').textContent=`جزء ${i}/${n} - ${p.toFixed(1)}%`});break}
+        catch(e){if(t>=6)throw e;$('status').textContent='النت ضعيف، بحاول تاني...';await new Promise(r=>setTimeout(r,2000*(t+1)))}
+      }
+      done+=blob.size;
+    }
+    await api('/api/mpu/complete',{key,uploadId});
+    $('prog').style.width='100%';$('status').textContent='تم الرفع بنجاح. قولي "اترفع" في الواتساب.';loadFiles();
+  }catch(e){$('status').innerHTML='<span class="err">فشل الرفع: '+e.message+'</span>';if(key)api('/api/mpu/abort',{key,uploadId}).catch(()=>{})}
+  $('upBtn').disabled=false};
+loadFiles();
+</script></body></html>

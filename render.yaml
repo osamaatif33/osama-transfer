@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: osama-transfer
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: B2_ENDPOINT
+        value: https://s3.eu-central-003.backblazeb2.com
+      - key: B2_REGION
+        value: eu-central-003
+      - key: B2_BUCKET
+        value: osama-video-transfer-7k2
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: B2_KEY_ID
+        sync: false
+      - key: B2_APP_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
