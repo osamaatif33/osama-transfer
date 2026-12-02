@@ -40,7 +40,7 @@ async function loadFiles(){
   }catch(e){if(e.message!=='login')$('files').textContent=e.message}}
 $('loginBtn').onclick=async()=>{try{await api('/api/login',{password:$('pw').value});$('loginErr').textContent='';loadFiles()}catch(e){$('loginErr').textContent='الباسورد غلط'}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
-const PART=64*1024*1024;
+const PART=32*1024*1024;
 function putPart(url,blob,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);
   x.upload.onprogress=e=>onp(e.loaded);x.onload=()=>x.status<300?res():rej(new Error('part '+x.status));x.onerror=()=>rej(new Error('network'));x.send(blob)})}
 $('upBtn').onclick=async()=>{
@@ -52,7 +52,7 @@ $('upBtn').onclick=async()=>{
     for(let i=1;i<=n;i++){
       const blob=f.slice((i-1)*PART,Math.min(i*PART,f.size));
       for(let t=0;;t++){
-        try{const {url}=await api('/api/mpu/sign',{key,uploadId,partNumber:i});
+        try{const url=`/api/mpu/part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&n=${i}`;
           await putPart(url,blob,l=>{const p=(done+l)/f.size*100;$('prog').style.width=p+'%';$('status').textContent=`جزء ${i}/${n} - ${p.toFixed(1)}%`});break}
         catch(e){if(t>=6)throw e;$('status').textContent='النت ضعيف، بحاول تاني...';await new Promise(r=>setTimeout(r,2000*(t+1)))}
       }

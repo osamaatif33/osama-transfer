@@ -1,4 +1,5 @@
 const http = require('http');
+const https = require('https');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -85,6 +86,19 @@ http.createServer(async (req, res) => {
       const key = `incoming/${safeName(name)}`;
       const r = await s3.send(new CreateMultipartUploadCommand({ Bucket: B2_BUCKET, Key: key, ContentType: type || 'application/octet-stream' }));
       return send(res, 200, { key, uploadId: r.UploadId });
+    }
+    if (url.pathname === '/api/mpu/part' && req.method === 'PUT') {
+      const key = url.searchParams.get('key'), uploadId = url.searchParams.get('uploadId'), n = Number(url.searchParams.get('n'));
+      const len = Number(req.headers['content-length']);
+      if (!goodKey(key) || !uploadId || !(n >= 1 && n <= 10000) || !(len > 0)) return send(res, 400, { error: 'bad' });
+      const u = new URL(await getSignedUrl(s3, new UploadPartCommand({ Bucket: B2_BUCKET, Key: key, UploadId: uploadId, PartNumber: n }), { expiresIn: 3600 }));
+      const up = https.request(u, { method: 'PUT', headers: { 'content-length': len } }, (r) => {
+        let d = ''; r.on('data', (c) => (d += c));
+        r.on('end', () => (r.statusCode < 300 ? send(res, 200, { ok: true }) : send(res, 502, { error: 'storage ' + r.statusCode })));
+      });
+      up.on('error', (e) => { if (!res.headersSent) send(res, 502, { error: String(e.message) }); });
+      req.pipe(up);
+      return;
     }
     if (url.pathname === '/api/mpu/sign' && req.method === 'POST') {
       const { key, uploadId, partNumber } = await body(req);
